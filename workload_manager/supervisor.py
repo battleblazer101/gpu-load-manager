@@ -1,0 +1,127 @@
+"""External lease authority and bounded process-group supervision."""
+import os,signal,subprocess,sys,time,uuid,fcntl
+from pathlib import Path
+from .policy import Controller
+from .state import write,read,event
+from .data import inventory,record_outputs
+
+def group_alive(pgid):
+    try:os.killpg(pgid,0);return True
+    except ProcessLookupError:return False
+
+def stop_group(pgid,grace=3):
+    for sig,wait in ((signal.SIGTERM,grace),(signal.SIGKILL,10)):
+        try:os.killpg(pgid,sig)
+        except ProcessLookupError:return
+        end=time.monotonic()+wait
+        while time.monotonic()<end:
+            # Zombies are no longer executing; the parent will reap them.
+            live=False
+            for p in Path("/proc").glob("[0-9]*/stat"):
+                try:
+                    fields=p.read_text().rsplit(")",1)[1].split()
+                    if int(fields[2])==pgid and fields[0]!="Z":live=True;break
+                except (OSError,ValueError,IndexError):continue
+            if not live:return
+            time.sleep(.1)
+    raise RuntimeError("Process group did not release")
+
+def lease(root,run,seconds):
+    now=time.monotonic()
+    write(root/"lease.json",dict(run=run,issued=now,expires=now+seconds))
+    write(root/"heartbeat.json",dict(monotonic=now))
+
+def guardian(root,pgid,fd):
+    """Pipe ownership plus a bounded heartbeat; no GPU/runtime import."""
+    import select
+    while True:
+        if select.select([fd],[],[],.25)[0]:
+            msg=os.read(fd,1)
+            if msg==b"X":return 0
+            break
+        h=read(root/"heartbeat.json")
+        if not h or time.monotonic()-h["monotonic"]>3:break
+    lease(root,False,0)
+    event(root/"events.jsonl","watchdog_stop")
+    stop_group(pgid)
+    return 0
+
+def run(config,sensors,command,cwd,base,output_dir=None):
+    base=Path(base).resolve();base.mkdir(mode=0o700,parents=True,exist_ok=True)
+    lock_path=Path("/tmp")/f"gpu-load-manager-{os.getuid()}.lock"
+    fd=os.open(lock_path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"w") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return _run(config,sensors,command,cwd,base,output_dir)
+
+def _run(c,sensors,command,cwd,base,output_dir=None):
+    root=base/(time.strftime("%Y%m%dT%H%M%SZ",time.gmtime())+"-"+uuid.uuid4().hex[:8])
+    root.mkdir(mode=0o700)
+    print("Run directory:",root,flush=True)
+    write(root/"policy.json",c)
+    ledger=root/"events.jsonl"; ctl=Controller(c); child=None; guard=None; writer=None
+    status="FAILED";reason=None
+    before=inventory(output_dir) if output_dir is not None else None
+    previous_handlers={}
+    def interrupted(sig,frame):raise KeyboardInterrupt(f"signal {sig}")
+    for sig in (signal.SIGTERM,signal.SIGINT):
+        previous_handlers[sig]=signal.signal(sig,interrupted)
+    def sample():
+        t,r,crit,raw,alarms=sensors.read()
+        d=ctl.sample(time.monotonic(),t,r["gpu_busy_percent"],crit,r)
+        event(root/"telemetry.jsonl","sample",temperatures=t,resource=r,raw=raw,alarms=alarms,decision=d)
+        return d
+    try:
+        end=time.monotonic()+c["recovery_timeout_s"]
+        event(ledger,"recovery_start")
+        while True:
+            d=sample();lease(root,False,c["lease_s"])
+            if d["hard"] or d["emergency"]:raise RuntimeError("Ceiling during startup")
+            if d["ready"]:break
+            if time.monotonic()>=end:raise RuntimeError("Startup recovery timeout")
+            time.sleep(c["sample_s"])
+        event(ledger,"recovery_ready")
+        env=dict(os.environ,GPU_LOAD_MANAGER_RUN=str(root),PYTHONUNBUFFERED="1",PYTHONFAULTHANDLER="1")
+        # Preserve HSA override and the caller's chosen venv. Never mix runtime libraries.
+        lease(root,False,c["lease_s"])
+        child=subprocess.Popen(command,cwd=cwd,env=env,start_new_session=True)
+        r,writer=os.pipe()
+        try:
+            guard=subprocess.Popen([sys.executable,"-m","workload_manager","_guardian",str(root),str(child.pid),str(r)],pass_fds=(r,),start_new_session=True)
+        finally:os.close(r)
+        event(ledger,"application_start",pid=child.pid)
+        while child.poll() is None:
+            d=sample()
+            if guard.poll() is not None:raise RuntimeError("Independent watchdog exited")
+            if d["hard"] or d["emergency"]:raise RuntimeError("HARD_CEILING" if d["hard"] else "CONTROLLED_EMERGENCY")
+            op=read(root/"operation.json")
+            if op and op.get("state")=="running" and time.monotonic()-op["monotonic"]>=c["stall_s"]:
+                raise RuntimeError("COMPUTE_STALL")
+            lease(root,d["run"],c["lease_s"])
+            time.sleep(c["sample_s"])
+        status="COMPLETED" if child.returncode==0 else "APPLICATION_ERROR"
+        reason=None if child.returncode==0 else f"exit {child.returncode}"
+    except (Exception,KeyboardInterrupt) as e:
+        reason=str(e);status="SUSPENDED"
+        print("Suspended:",reason,flush=True)
+    finally:
+        lease(root,False,0)
+        released=True
+        if child is not None:
+            try:stop_group(child.pid);child.wait(timeout=10)
+            except Exception as e:released=False;status="SUSPENDED";reason=f"{reason}; cleanup: {e}"
+        if writer is not None:
+            try:
+                if released:os.write(writer,b"X")
+            except BrokenPipeError:pass
+            finally:os.close(writer)
+        if guard is not None:
+            try:guard.wait(timeout=15)
+            except subprocess.TimeoutExpired:status="SUSPENDED";reason=f"{reason}; watchdog still running"
+        if before is not None:
+            try:record_outputs(root/"outputs.json",before,inventory(output_dir))
+            except OSError as e:event(ledger,"output_inventory_error",error=str(e))
+        event(ledger,"application_end",status=status,reason=reason,released=released)
+        write(root/"outcome.json",dict(status=status,reason=reason,released=released))
+        for sig,handler in previous_handlers.items():signal.signal(sig,handler)
+    return 0 if status=="COMPLETED" else 1
