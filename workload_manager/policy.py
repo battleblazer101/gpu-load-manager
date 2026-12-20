@@ -31,19 +31,26 @@ def example():
                 lease_s=1.5, window_s=60, minimum_pause_s=6, stall_s=120,
                 recovery_timeout_s=3600, ignored_alarm="high_only")
 
+class StaleHistory(RuntimeError):
+    """A sample interval exceeded the permitted freshness window."""
+
 class Controller:
     def __init__(self,c):
         self.c=validate(c); self.history=deque(); self.ewma={}
         self.running=False; self.changed=None; self.idle_since=None; self.resources=deque()
+    def invalidate(self,now):
+        """Discard incomplete history, without forgetting previously measured heat."""
+        self.history.clear();self.resources.clear();self.idle_since=None
+        self.running=False;self.changed=now
     def sample(self,now,t,busy,critical=False,resource=None):
         keys=set(self.c["limits"])
         if set(t)!=keys or any(not math.isfinite(v) or not -20<=v<=150 for v in t.values()) or not 0<=busy<=100:
             raise ValueError("Invalid telemetry")
         prev=self.history[-1] if self.history else None
         if prev and not 0<now-prev[0]<=self.c["lease_s"]:
-            raise RuntimeError("Stale sensor history")
+            raise StaleHistory("Stale sensor history")
         dt=now-prev[0] if prev else 0
-        self.ewma={k:(self.ewma[k]+(-math.expm1(-dt/60))*(v-self.ewma[k]) if prev else v) for k,v in t.items()}
+        self.ewma={k:(self.ewma[k]+(-math.expm1(-dt/60))*(v-self.ewma[k]) if prev else max(v,self.ewma.get(k,v))) for k,v in t.items()}
         self.history.append((now,dict(t)))
         window=self.c["window_s"]
         while len(self.history)>1 and self.history[1][0]<=now-window:self.history.popleft()
@@ -53,7 +60,7 @@ class Controller:
         trend=(t["cpu"]-self.history[0][1]["cpu"])/(now-self.history[0][0]) if len(self.history)>1 else None
         recent=next(((s,v) for s,v in self.history if s>=now-10),self.history[0])
         predict={k:max(v, v+8*max(0,(v-recent[1][k])/(now-recent[0])) if now>recent[0] else v,
-                       v+max(0,(v-prev[1][k])/dt) if prev else v) for k,v in t.items()}
+                       v+max(0,(v-prev[1][k])/dt) if prev else max(v,self.ewma.get(k,v))) for k,v in t.items()}
         limits=self.c["limits"]
         hard=critical or any(t[k]>=limits[k][3] for k in keys)
         emergency=any(t[k]>=limits[k][3]-3 for k in keys)

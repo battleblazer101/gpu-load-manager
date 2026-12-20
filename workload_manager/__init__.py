@@ -2,5 +2,5 @@
 from .adapter import Boundary
 from .state import checkpoint
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 __all__ = ["Boundary", "checkpoint", "__version__"]

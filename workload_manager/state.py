@@ -15,6 +15,7 @@ def read(path):
 
 def permitted(path,now=None):
     now=time.monotonic() if now is None else now
+    if Path(path).with_name("watchdog_stop.json").exists():return False
     x=read(path)
     try:return x["run"] is True and x["issued"]<=now<x["expires"] and 0<x["expires"]-x["issued"]<=1.5
     except (TypeError,KeyError):return False

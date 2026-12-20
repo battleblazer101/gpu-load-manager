@@ -6,7 +6,7 @@ GPU Load Manager separates the management of GPU execution from the work being e
 
 It originated in a series of controlled experiments on an **AMD Radeon 680M integrated GPU (iGPU)** spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-**Version 0.1.1 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
+**Version 0.1.2 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
 
 ## Reference hardware
 
