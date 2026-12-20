@@ -4,7 +4,15 @@ Local tests exercise predictive guard, thermal history, sensor discovery, critic
 
 Not validated locally: actual AMD GPU kernels, installed ComfyUI version, real sensor timing, workload pause latency, temperature/throughput advantage, long-term numerical behavior, recovery/reset on the shared display GPU. No claim of verified ROCm compatibility for this new integration.
 
-## Target test checklist
+## General Python workload target checklist
+
+1. Install into a disposable or existing test environment; verify the installed import and CLI from outside the repository.
+2. Confirm sensor bindings and configurable limits.
+3. Supply an application-specific GPU assertion and synchronous operation completion callback. Run a bounded GPU workload through the manager.
+4. Repeat with a different algorithm and dataset, retaining local environment and workload provenance. Measure completed operations, elapsed time, temperature distributions, pause time and output correctness with and without pacing.
+5. Test shutdown and checkpoint receipts without intentionally overheating the device. Device resets and automatic checkpoint recovery are not implemented in this package.
+
+## Optional ComfyUI target test checklist
 
 1. Keep the production installation untouched. Check no other compute workload is active.
 2. Run local regression tests using the test ComfyUI venv and verify sensor bindings.

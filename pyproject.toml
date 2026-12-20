@@ -1,13 +1,18 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "gpu-load-manager"
-version = "0.1.0"
-description = "Thermal-aware GPU workload control and application state receipts"
+version = "0.1.1"
+description = "Application-independent GPU workload control, thermal pacing and data management"
+readme = "README.md"
 requires-python = ">=3.12"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+gpu-load-manager = "workload_manager.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["workload_manager*"]

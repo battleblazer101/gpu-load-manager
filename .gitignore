@@ -4,3 +4,7 @@ __pycache__/
 local-config.json
 results/
 *.log
+
+build/
+dist/
+*.egg-info/

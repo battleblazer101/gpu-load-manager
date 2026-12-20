@@ -1,4 +1,5 @@
-import json,tempfile,time,unittest
+import json,os,tempfile,time,unittest
+from unittest.mock import patch
 from pathlib import Path
 from workload_manager.policy import Controller,example,validate
 from workload_manager.state import write,permitted,checkpoint
@@ -60,6 +61,21 @@ class Core(unittest.TestCase):
             result=summarize(p)
             self.assertEqual(result["completed_operations"],1)
             self.assertEqual(result["temperatures"]["cpu"]["max_c"],40)
+    def test_public_api_independent_of_inputs(self):
+        from workload_manager import Boundary as PublicBoundary
+        with patch.dict(os.environ,{},clear=True):
+            with self.assertRaises(RuntimeError):
+                PublicBoundary.from_environment(sync=lambda:None)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);calls=[];now=time.monotonic()
+            write(p/"lease.json",dict(run=True,issued=now,expires=now+1.5))
+            with patch.dict(os.environ,{"GPU_LOAD_MANAGER_RUN":d}):
+                b=PublicBoundary.from_environment(sync=lambda:calls.append("completed"))
+                self.assertEqual(b.call(sum,[1,2,3]),6)
+                self.assertEqual(b.call(lambda item: item.upper(),"example"),"EXAMPLE")
+                with self.assertRaises(TypeError):
+                    PublicBoundary.from_environment(sync=None)
+            self.assertEqual(calls,["completed","completed"])
     def test_boundary_failure(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d);now=time.monotonic()

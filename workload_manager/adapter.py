@@ -4,6 +4,20 @@ from pathlib import Path
 from .state import write,permitted,event
 
 class Boundary:
+    @classmethod
+    def from_environment(cls, *, sync, interrupt=None):
+        """Bind an application to its supervisor; never import a GPU framework.
+
+        sync must synchronously confirm completion of the caller's GPU operation.
+        interrupt may raise the application's own cancellation exception.
+        """
+        root = os.environ.get("GPU_LOAD_MANAGER_RUN")
+        if not root:
+            raise RuntimeError("Launch application through GPU Load Manager")
+        if not callable(sync) or (interrupt is not None and not callable(interrupt)):
+            raise TypeError("sync and optional interrupt must be callable")
+        return cls(root, interrupt if interrupt is not None else lambda: None, sync)
+
     def __init__(self,root,interrupt,sync):
         self.root=Path(root);self.interrupt=interrupt;self.sync=sync
         if not self.root.is_dir() or not (self.root/"lease.json").exists():

@@ -1,53 +1,139 @@
-# GPU Load Manager
+# GPU Load Manager (GLM)
 
-A Linux AMD GPU workload control and data-management toolkit. It derives its first policy from controlled GPU experiments with predictive pacing, thermal memory, and bounded process recovery. It is not a driver, kernel scheduler, multi-GPU distributor or a replacement for application-specific training/checkpoint code.
+**An installable Python package for GPU workload management, adaptive load balancing and application data management.**
 
-**Version 0.1.0 — integration preview.** The core and mocked adapter have passed local tests; real ComfyUI/ROCm validation is still required. Use a separate test installation first.
+GPU Load Manager separates the management of GPU execution from the work being executed. Applications retain ownership of their algorithms, datasets, models, frameworks and results; GLM controls when bounded operations may execute, observes system state, and records progress and recovery information.
 
-## Components
+It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-- Application-independent controller: short-lived execution permits, rolling CPU history, thermal prediction and hysteresis.
-- External supervisor: startup recovery, hard/controlled emergency thresholds, process-group shutdown, independent heartbeat watchdog.
-- Data management: run outcome, per-operation receipts, thermal and memory telemetry, changed output-file inventory, and a generic application checkpoint receipt API.
-- ComfyUI adapter: opt-in MODEL node, permitting one completed denoiser forward at a time. No modification to weights, sampler, prompts, steps or batch size.
+**Version 0.1.1 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
 
-See [architecture and policy](docs/ARCHITECTURE.md) and [validation](docs/VALIDATION.md).
+## Design
 
-## Installation (test ComfyUI)
+| Layer | Responsibility |
+| --- | --- |
+| Workload manager | Execution permits, cooperative operation boundaries, pacing and progress receipts |
+| Thermal controller | Predictive thermal guards, rolling history, EWMA, hysteresis and idle recovery |
+| Safety supervisor | Independent watchdog, hard limits, process-group shutdown and stall detection |
+| Data manager | Local run metadata, operation receipts, checkpoint hashes, output inventory and telemetry summaries |
+| Application integration | Supplies its GPU operation, synchronization, cancellation, checkpoint and recovery logic |
 
-Requires Linux, Python 3.12+, an existing working ROCm PyTorch environment, one AMD DRM GPU and CPU/GPU/RAM/NVMe sensors. No system Python, root installation, pip dependency changes or runtime reconfiguration required.
+GLM balances GPU activity and cooling over time. It does not distribute work across multiple GPUs, split arbitrary algorithms into batches, replace a device driver, or silently execute GPU work on the CPU.
 
-Clone into the test ComfyUI checkout's `custom_nodes/gpu-load-manager` folder. Run the following commands from that folder using the **existing ComfyUI venv**. Substitute actual absolute paths for the examples.
+See [architecture and thermal policy](docs/ARCHITECTURE.md).
+
+## Installation
+
+Requires Python 3.12 or later. The core package has no third-party runtime dependency. Linux AMD GPU sensor discovery currently requires one physical AMD DRM GPU with CPU, GPU, RAM and NVMe hwmon sensors. An application supplies its own working GPU runtime (such as ROCm PyTorch or TensorFlow); GLM does not install or alter it.
+
+Install into the existing Python environment for a workload:
 
 ```bash
-/path/to/venv/bin/python -m unittest discover -s tests -v
-/path/to/venv/bin/python -m workload_manager discover
-/path/to/venv/bin/python -m workload_manager example-config local-config.json
-/path/to/venv/bin/python -m workload_manager validate local-config.json
-/path/to/venv/bin/python -u -X faulthandler -m workload_manager run --config local-config.json --cwd /path/to/test-comfyui --results /path/to/private/results --output-dir /path/to/test-comfyui/output -- /path/to/venv/bin/python -u -X faulthandler /path/to/test-comfyui/main.py --listen 127.0.0.1 --port 8189
+uv pip install --python /path/to/venv/bin/python git+https://github.com/battleblazer101/gpu-load-manager.git
 ```
 
-Review the generated limits and discovered sensors **before** launching. The profile reproduces a particular AMD iGPU experiment; it is not a universal thermal recommendation. The application must have sole compute use of the GPU. Keep graphical performance monitors closed and use a terminal log or tmux.
+Or, using pip in that environment:
 
-Open the test server, add **GPU Load Manager (ROCm)** after the model loader (and other model patches) and connect its MODEL output to the sampler. Check all paths that invoke a denoiser use the managed MODEL. Run a small unchanged workflow first. Then compare against the same workflow without the node (under the supervisor), keeping seed, model, prompt, steps and resolution identical.
+```bash
+/path/to/venv/bin/python -m pip install git+https://github.com/battleblazer101/gpu-load-manager.git
+```
 
-The supervisor checks ceilings for the entire child process, but only calls passing through the node are paced. Model loading, text encoding, VAE, other custom nodes and unrelated applications are not paced. A normal thermal pause holds model state in memory; an emergency stops the whole supervised process. ComfyUI queue and output ownership remain with ComfyUI. No automatic GPU reset or replay in this preview: a device reset can invalidate all contexts and disrupt desktop or production services.
+For a reproducible deployment, pin the Git commit, record the environment inventory and retain the local configuration. The project is not published to PyPI. Do not install into a production environment before testing.
 
-After the run, summarize local telemetry with `/path/to/venv/bin/python -m workload_manager analyze /path/to/private/run`. Histograms use 2°C bins and count samples, not time-weighted durations.
+Both `gpu-load-manager` (installed console command) and `python -m workload_manager` expose the CLI. The Python import name is `workload_manager`.
 
-## Data API
+## Configure the local machine
 
-The adapter writes operation start/completion/failure receipts. Other applications can use `workload_manager.adapter.Boundary` with a framework-specific synchronization function. After a checkpoint has been written and committed by the application, register it through:
+```bash
+gpu-load-manager discover
+gpu-load-manager example-config local-config.json
+gpu-load-manager validate local-config.json
+```
+
+Review sensor bindings and all profile temperatures before running workloads. The example derives from an AMD iGPU research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
+
+## Use from a Python application
+
+The supervisor owns execution leases, thermal monitoring and process-group safety. An application cooperates by wrapping repeated, bounded GPU operations in a `Boundary`. The wrapped function and its arguments can use any dataset or algorithm supported by the application's own GPU runtime. The synchronization callback must confirm completion of the submitted GPU work; it is framework-specific.
+
+The following is an integration pattern, not a standalone training script:
 
 ```python
-from workload_manager.state import checkpoint
-receipt = checkpoint("private-run/events.jsonl", "job-id", 1000, "weights.bin")
+from workload_manager import Boundary, checkpoint
+
+# Supplied by the application:
+# synchronize_gpu: waits for actual GPU completion
+# check_cancelled: optional cancellation callback (can raise)
+# workload_step: performs one bounded GPU operation
+# batches: application-owned iterator over work items
+
+boundary = Boundary.from_environment(
+    sync=synchronize_gpu,
+    interrupt=check_cancelled,
+)
+
+for item in batches:
+    result = boundary.call(workload_step, item)
+    # Application owns result validation, persistence and checkpoint decisions.
 ```
 
-The receipt records the file's size and SHA-256. The caller owns checkpoint verification and restoration. No prompts, image contents, model weights, dataset, host inventories or raw private research logs are included in this repository.
+There is no requirement to use DS001, a particular tensor shape, training algorithm, or learning framework. For ROCm PyTorch, a callback can use `torch.cuda.synchronize(device)` after confirming the workload's device. Other frameworks must provide their own verified GPU-completion boundary. GLM cannot infer GPU placement or stop a CPU fallback inside arbitrary user code, so application GPU assertions are still required. The current protocol supports one serial operation stream per supervised process group.
 
-## Recovery and production
+Launch that application with the manager, using absolute paths to the interpreter and script:
 
-After emergency shutdown, inspect the outcome and system GPU logs, verify the process group is released, and run a fresh GPU validation before starting another supervised run. Use device resets only with exclusive ownership and an independently reviewed reset/revalidation procedure. A fresh startup must pass the full recovery gate again. Never restart an interrupted generation automatically: a partial image or cached state is not a committed checkpoint.
+```bash
+gpu-load-manager run --config local-config.json --cwd /path/to/project --results /path/to/private/results --output-dir /path/to/project/output -- /path/to/venv/bin/python -u -X faulthandler /path/to/project/workload.py
+```
 
-The production service is outside this release's installation scope. See [validation](docs/VALIDATION.md) for the promotion gate.
+The application receives the run-directory location through the supervisor's environment. The startup recovery gate must pass before execution begins. The supervisor monitors the child process even if it does not use `Boundary`; however, only explicitly wrapped operations receive cooperative pacing. Operations must be bounded; a GPU kernel already running cannot be safely paused by the Python wrapper.
+
+## Checkpoint and data management
+
+Register a checkpoint after the application has fully written and committed it:
+
+```python
+from workload_manager import checkpoint
+
+receipt = checkpoint(
+    "private-run/events.jsonl",
+    "job-id",
+    1000,
+    "weights.bin",
+)
+```
+
+The receipt records the file's size and SHA-256. The application owns checkpoint creation, validation and restoration. GLM does not copy, modify or replace the model or dataset.
+
+Each supervised run creates local policy, status, per-operation records, thermal and resource telemetry, and an optional changed-output-file inventory. Analyze the completed run:
+
+```bash
+gpu-load-manager analyze /path/to/private/run
+```
+
+Temperature histograms use 2°C bins and report sample counts, not time-weighted durations. Private datasets, trained weights, prompts, images, inventories and research archives are not bundled in the public repository.
+
+## Application integrations
+
+- [ComfyUI](docs/integrations/COMFYUI.md): an optional MODEL node for denoiser-operation pacing in a supervised test installation.
+- Custom Python workloads: the public `Boundary` and checkpoint API are framework-neutral; integrate at the appropriate operation or batch boundary.
+- Dedicated PyTorch/TensorFlow batch and recovery adapters: not yet shipped. Applications may supply synchronization and GPU validation themselves; actual compatibility of each workload/runtime combination requires testing.
+
+## Implementation status
+
+| Capability | Current state |
+| --- | --- |
+| Installable Python package, CLI, generic workload API | Implemented; installation and local execution tested |
+| Research-derived controller and RB004-style recovery gate | Implemented; local tests |
+| Thermal and resource telemetry, receipts, output inventory | Implemented; local tests |
+| Independent watchdog and process-group termination | Implemented; local tests include a real dummy process |
+| ComfyUI adapter | Implemented; mocked tests only |
+| Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Validated in the separate research harness; not yet ported to the generic package |
+| Real ROCm hardware verification of the packaged integration | Pending |
+
+An emergency terminates the supervised process group and revokes its permit. Review the outcome, release status and GPU health before restarting; a fresh startup must pass recovery again. Do not assume a GPU reset or automatic restart preserves application state.
+
+See [validation and promotion](docs/VALIDATION.md). The package does not guarantee thermal safety or universal algorithm/framework compatibility.
+
+## License
+
+MIT.
