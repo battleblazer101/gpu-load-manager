@@ -4,9 +4,15 @@
 
 GPU Load Manager separates the management of GPU execution from the work being executed. Applications retain ownership of their algorithms, datasets, models, frameworks and results; GLM controls when bounded operations may execute, observes system state, and records progress and recovery information.
 
-It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
+It originated in a series of controlled experiments on an **AMD Radeon 680M integrated GPU (iGPU)** spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
 **Version 0.1.1 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
+
+## Reference hardware
+
+The AMD Radeon 680M, configured with 8 GiB of reserved VRAM on the research system, was the reference GPU for the original experimental campaign. The Linux research environments used PyTorch with ROCm 7.1 and TensorFlow with a separate ROCm 7.2.3 runtime, using the local `HSA_OVERRIDE_GFX_VERSION=10.3.0` compatibility setting.
+
+The thermal policies and recovery procedures were derived from experiments on that hardware. The standalone package is intended to support other suitable GPU workloads and hardware configurations, but equivalent behavior on other devices and real-hardware validation of this packaged release must be established separately. The reference thresholds are not universal device ratings.
 
 ## Design
 
@@ -50,7 +56,7 @@ gpu-load-manager example-config local-config.json
 gpu-load-manager validate local-config.json
 ```
 
-Review sensor bindings and all profile temperatures before running workloads. The example derives from an AMD iGPU research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
+Review sensor bindings and all profile temperatures before running workloads. The example derives from the Radeon 680M research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
 
 ## Use from a Python application
 

@@ -21,6 +21,8 @@ The external process is the only lease authority. A second process independently
 
 ## Research-derived profile
 
+These parameters originated from the AMD Radeon 680M integrated GPU research system (8 GiB reserved VRAM). They are reference values for that configuration, not a universal GPU profile.
+
 | Device | Idle recovery | Resume | Predictive soft guard | Hard ceiling |
 |---|---:|---:|---:|---:|
 | CPU Tctl | 45°C | 68°C | 77°C | 85°C |

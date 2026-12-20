@@ -1,5 +1,7 @@
 # Validation and promotion
 
+The experimental predecessor was exercised on an AMD Radeon 680M integrated GPU with 8 GiB reserved VRAM. The standalone GLM package is a separate implementation derived from that evidence: its local regression checks are not equivalent to hardware validation of the packaged release.
+
 Local tests exercise predictive guard, thermal history, sensor discovery, critical alarms, stale readings, invalid policies, lease expiry, operation receipts, checkpoint hashing, a mocked ComfyUI wrapper, and real process-group shutdown on supervisor pipe loss.
 
 Not validated locally: actual AMD GPU kernels, installed ComfyUI version, real sensor timing, workload pause latency, temperature/throughput advantage, long-term numerical behavior, recovery/reset on the shared display GPU. No claim of verified ROCm compatibility for this new integration.
