@@ -6,6 +6,20 @@ system is Kubuntu 26.04, Ubuntu-packaged ROCm 7.1, PyTorch's bundled HIP 7.1.528
 and private isolated TensorFlow ROCm 7.2.3. No production service, dataset,
 runtime, BIOS, driver, hard ceiling or existing result archive is modified.
 
+## ComfyUI reference revision
+
+The operator confirmed that the test and production ComfyUI checkouts both
+use Git revision `b7ba504e` (abbreviated SHA). The test startup log reported
+ComfyUI 0.27.0. Preserve this revision throughout candidate validation;
+do not upgrade ComfyUI while comparing native and managed execution.
+The successful native images after reboot were generated in production
+with the desktop System Monitor still running. This observation does not
+isolate monitoring overhead, nor does matching Git revision prove that
+models, dependencies, startup flags and runtime state are identical.
+
+Operator-reported target regression check: all 53 tests passed in 0.384 s
+in the test environment. This is not GPU workload acceptance.
+
 ## Changes and invariants
 
 - One filesystem admission authority per run directory synchronizes the
