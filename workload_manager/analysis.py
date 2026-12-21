@@ -24,3 +24,15 @@ def summarize(root):
                 cumulative_boundary_wait_s=sum(waits),
                 observation_s=samples[-1]["monotonic"]-samples[0]["monotonic"] if len(samples)>1 else 0,
                 note="Sample-count histograms include startup recovery; operations are not image counts.")
+
+def campaign_summary(root):
+    root=Path(root);rows=[]
+    for p in sorted(root.iterdir()):
+        if not p.is_dir() or not (p/"outcome.json").exists():continue
+        row=json.loads((p/"outcome.json").read_text())
+        if (p/"telemetry.jsonl").exists():
+            row["telemetry"]=summarize(p)
+        row["attempt"]=p.name;rows.append(row)
+    summary=root/"summary.json"
+    return dict(attempts=rows,jobs=json.loads(summary.read_text()) if summary.exists() else [],
+                note="Attempt overhead, retries and validation are separate from productive work. Do not compare unlike units.")

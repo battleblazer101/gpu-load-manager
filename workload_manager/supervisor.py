@@ -55,6 +55,7 @@ def run(config,sensors,command,cwd,base,output_dir=None):
     fd=os.open(lock_path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"w") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if (base/".interlock.json").exists():raise RuntimeError("Persistent campaign interlock; reviewed recovery required")
         return _run(config,sensors,command,cwd,base,output_dir)
 
 def _run(c,sensors,command,cwd,base,output_dir=None):
@@ -108,7 +109,16 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
         while child.poll() is None:
             d=sample()
             if guard.poll() is not None or (root/"watchdog_stop.json").exists():raise RuntimeError("Independent watchdog stopped application")
-            if d["hard"] or d["emergency"]:raise RuntimeError("HARD_CEILING" if d["hard"] else "CONTROLLED_EMERGENCY")
+            if d["hard"]:raise RuntimeError("HARD_CEILING")
+            if d["emergency"]:
+                write(root/"abort.json",dict(kind="CONTROLLED_EMERGENCY",monotonic=time.monotonic()))
+                end=time.monotonic()+2
+                while child.poll() is None and time.monotonic()<end:
+                    lease(root,False,0)
+                    d=sample()
+                    if d["hard"]:break
+                    time.sleep(c["sample_s"])
+                raise RuntimeError("CONTROLLED_EMERGENCY")
             op=read(root/"operation.json")
             if op and op.get("state")=="running" and time.monotonic()-op["monotonic"]>=c["stall_s"]:
                 raise RuntimeError("COMPUTE_STALL")

@@ -21,8 +21,6 @@ The external process is the only lease authority. A second process independently
 
 ## Research-derived profile
 
-These parameters originated from the AMD Radeon 680M integrated GPU research system (8 GiB reserved VRAM). They are reference values for that configuration, not a universal GPU profile.
-
 | Device | Idle recovery | Resume | Predictive soft guard | Hard ceiling |
 |---|---:|---:|---:|---:|
 | CPU Tctl | 45°C | 68°C | 77°C | 85°C |
@@ -32,9 +30,9 @@ These parameters originated from the AMD Radeon 680M integrated GPU research sys
 
 These are experimental settings, not vendor ratings. Reduce limits for other equipment; the validator does not accept ceilings greater than the research profile. Critical sensor alarms override the profile, and the controlled emergency threshold is three degrees below each hard ceiling. RAM high alarms are logged but do not independently stop work. All sensor failures revoke permission. A transient sampling gap rebuilds contiguous history while preserving thermal memory; six seconds of fresh samples are required before normal pacing can resume, subject to configured minimum pauses and thermal guards. Startup still requires its complete idle window. A three-second loss of fresh telemetry or ten-second gap-recovery episode suspends the run. The independent three-second watchdog remains unchanged. Wi-Fi is not required.
 
-Startup requires a complete 60-second idle window, stable VRAM/GTT use (128 MiB tolerance), <=5% GPU busy, CPU current/mean/max/EWMA below or equal to baseline and non-positive CPU trend. The controller tracks a 60-second EWMA, 8-second slope prediction and a fast one-second guard, with a minimum six-second pause. Lease validity is at most 1.5 seconds. The default stall timeout is provisionally 120 seconds (not the ten-second experimental training limit), because operation time and compilation may vary by workload. Validate it against the workload.
+Startup requires a complete 60-second idle window, stable VRAM/GTT use (128 MiB tolerance), <=5% GPU busy, CPU current/mean/max/EWMA below or equal to baseline and non-positive CPU trend. The controller tracks a 60-second EWMA, 8-second slope prediction and a fast one-second guard, with a minimum six-second pause. Lease validity is at most 1.5 seconds. The default stall timeout is 10 seconds, as in Session 007; operation time and compilation may vary by workload. Validate it against the workload.
 
-The adaptation retains research principles but is not the exact Session 007 runner. Model-specific batch pacing, numerical rollback, verified Source 4/5 reset handling, retry budgets and application checkpoint restoration are not yet generalized into this package. Data receipts are local and application-owned. There is no multi-GPU selection or workload sharding in this release.
+The finite-job campaign ports Session 007 reset verification, retry and numerical rollback mechanisms. See SESSION007_BASELINE.md for the precise integration boundaries and outstanding validation. Data receipts are local and application-owned. There is no multi-GPU selection or workload sharding in this release.
 
 ## Telemetry and job records
 
