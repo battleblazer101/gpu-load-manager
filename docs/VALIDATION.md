@@ -39,3 +39,20 @@ Promotion requires review of actual test results. No production service changes 
 - No real ROCm kernels, reset, production service restart or live ComfyUI
   workflow was exercised during these candidate tests. Target acceptance
   remains blocked until successful finite-job and image-output validation.
+
+## Short 680M acceptance fixture
+
+Run `python -m workload_manager.target_validation --dataset /path/to/DS001
+--prepare-only` in the research venv to verify both original SHA256 hashes
+without importing a GPU framework or performing a reset. Then run the same
+module with an isolated --results directory, --seconds 60 and
+--confirm-exclusive-reset. The optional --inject-nonfinite deliberately writes
+one NaN to a model parameter after ten attempted training steps; this is a
+controlled numerical test, not a driver or thermal fault injection. It
+requires successful checkpoint restore, further valid training and finite GPU
+evaluation. This uses the 100k subset, Session 007 DEEP-B layer widths,
+8192 batch, SGD 0.0001, and seed 42. A shortened acceptance fixture is not a
+performance reproduction of Session 007. It performs GPU training, not a CPU
+fallback. No arbitrary in-flight GPU job is restarted silently.
+Two additional offline tests verify dataset digest rejection and acceptance
+receipt checks (32 total); actual GPU execution remains target-side.

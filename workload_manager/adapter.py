@@ -31,25 +31,34 @@ class Boundary:
         self.abort()
         ident=uuid.uuid4().hex; start=time.monotonic()
         op=self.root/"operation.json"; lease=self.root/"lease.json"
-        write(op,dict(state="waiting",id=ident,monotonic=start,last_completed_monotonic=self.last_completed))
-        while not permitted(lease):
+        while True:
+            write(op,dict(state="waiting",id=ident,monotonic=start,last_completed_monotonic=self.last_completed))
+            while not permitted(lease):
+                self.abort();self.interrupt()
+                if not (self.root/"heartbeat.json").exists():raise RuntimeError("Supervisor unavailable")
+                from .state import read
+                h=read(self.root/"heartbeat.json")
+                if not h or time.monotonic()-h["monotonic"]>3:raise RuntimeError("Supervisor heartbeat expired")
+                time.sleep(.1)
             self.abort();self.interrupt()
-            if not (self.root/"heartbeat.json").exists():raise RuntimeError("Supervisor unavailable")
-            from .state import read
-            h=read(self.root/"heartbeat.json")
-            if not h or time.monotonic()-h["monotonic"]>3:raise RuntimeError("Supervisor heartbeat expired")
-            time.sleep(.1)
-        self.abort();self.interrupt()
-        write(op,dict(state="running",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
-        event(self.root/"operations.jsonl","start",operation=ident,wait_s=time.monotonic()-start)
+            write(op,dict(state="running",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
+            # A revocation racing dispatch is not a failed computation. Return
+            # to waiting without calling the application or counting progress.
+            if not permitted(lease):continue
+            event(self.root/"operations.jsonl","start",operation=ident,wait_s=time.monotonic()-start)
+            if permitted(lease):break
+            event(self.root/"operations.jsonl","dispatch_revoked",operation=ident)
+        released=False
         try:
-            if not permitted(lease):raise RuntimeError("Permit revoked before dispatch")
             result=fn(*args,**kwargs)
             self.sync()
+            released=True
             self.last_completed=time.monotonic()
             event(self.root/"operations.jsonl","completed",operation=ident,elapsed_s=time.monotonic()-start)
             return result
         except BaseException as e:
             event(self.root/"operations.jsonl","failed",operation=ident,error=type(e).__name__)
+            self.sync()
+            released=True
             raise
-        finally:write(op,dict(state="idle",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
+        finally:write(op,dict(state="idle" if released else "running",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
