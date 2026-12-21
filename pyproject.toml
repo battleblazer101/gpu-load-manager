@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gpu-load-manager"
-version = "0.2.0"
+version = "0.3.0rc1"
 description = "Application-independent GPU workload control, thermal pacing and data management"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -3,5 +3,7 @@ from .adapter import Boundary
 from .state import checkpoint,save_checkpoint,verify_checkpoint
 from .numerical import NumericalRecovery,Nonfinite
 
-__version__ = "0.2.0"
-__all__ = ["Boundary", "checkpoint", "save_checkpoint", "verify_checkpoint", "NumericalRecovery", "Nonfinite", "__version__"]
+from .progress import report_phase
+
+__version__ = "0.3.0rc1"
+__all__ = ["Boundary", "checkpoint", "save_checkpoint", "verify_checkpoint", "NumericalRecovery", "Nonfinite", "report_phase", "__version__"]
