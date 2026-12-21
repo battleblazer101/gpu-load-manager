@@ -19,30 +19,37 @@ class Boundary:
         return cls(root, interrupt if interrupt is not None else lambda: None, sync)
 
     def __init__(self,root,interrupt,sync):
-        self.root=Path(root);self.interrupt=interrupt;self.sync=sync
+        self.root=Path(root);self.interrupt=interrupt;self.sync=sync;self.last_completed=None
         if not self.root.is_dir() or not (self.root/"lease.json").exists():
             raise RuntimeError("Start application using GPU Load Manager")
+    def abort(self):
+        if (self.root/"abort.json").exists():
+            write(self.root/"controlled_abort.json",dict(monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
+            raise SystemExit(75)
+
     def call(self,fn,*args,**kwargs):
+        self.abort()
         ident=uuid.uuid4().hex; start=time.monotonic()
         op=self.root/"operation.json"; lease=self.root/"lease.json"
-        write(op,dict(state="waiting",id=ident,monotonic=start))
+        write(op,dict(state="waiting",id=ident,monotonic=start,last_completed_monotonic=self.last_completed))
         while not permitted(lease):
-            self.interrupt()
+            self.abort();self.interrupt()
             if not (self.root/"heartbeat.json").exists():raise RuntimeError("Supervisor unavailable")
             from .state import read
             h=read(self.root/"heartbeat.json")
             if not h or time.monotonic()-h["monotonic"]>3:raise RuntimeError("Supervisor heartbeat expired")
             time.sleep(.1)
-        self.interrupt()
-        write(op,dict(state="running",id=ident,monotonic=time.monotonic()))
+        self.abort();self.interrupt()
+        write(op,dict(state="running",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))
         event(self.root/"operations.jsonl","start",operation=ident,wait_s=time.monotonic()-start)
         try:
             if not permitted(lease):raise RuntimeError("Permit revoked before dispatch")
             result=fn(*args,**kwargs)
             self.sync()
+            self.last_completed=time.monotonic()
             event(self.root/"operations.jsonl","completed",operation=ident,elapsed_s=time.monotonic()-start)
             return result
         except BaseException as e:
             event(self.root/"operations.jsonl","failed",operation=ident,error=type(e).__name__)
             raise
-        finally:write(op,dict(state="idle",id=ident,monotonic=time.monotonic()))
+        finally:write(op,dict(state="idle",id=ident,monotonic=time.monotonic(),last_completed_monotonic=self.last_completed))

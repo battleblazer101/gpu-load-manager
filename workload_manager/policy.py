@@ -28,7 +28,7 @@ def validate(c):
 
 def example():
     return dict(limits={k:list(v) for k,v in PROFILE.items()}, sample_s=.5,
-                lease_s=1.5, window_s=60, minimum_pause_s=6, stall_s=120,
+                lease_s=1.5, window_s=60, minimum_pause_s=6, stall_s=10,
                 recovery_timeout_s=3600, ignored_alarm="high_only")
 
 class StaleHistory(RuntimeError):
@@ -59,7 +59,7 @@ class Controller:
         cpu_mean=(sum((b[0]-max(a[0],now-window))*a[1]["cpu"] for a,b in zip(self.history,list(self.history)[1:]))/window if complete else None)
         trend=(t["cpu"]-self.history[0][1]["cpu"])/(now-self.history[0][0]) if len(self.history)>1 else None
         recent=next(((s,v) for s,v in self.history if s>=now-10),self.history[0])
-        predict={k:max(v, v+8*max(0,(v-recent[1][k])/(now-recent[0])) if now>recent[0] else v,
+        predict={k:max(v, v+8*max(0,(v-recent[1][k])/(now-recent[0]))+.35*max(0,self.ewma[k]-self.c["limits"][k][1]) if now>recent[0] else v,
                        v+max(0,(v-prev[1][k])/dt) if prev else max(v,self.ewma.get(k,v))) for k,v in t.items()}
         limits=self.c["limits"]
         hard=critical or any(t[k]>=limits[k][3] for k in keys)

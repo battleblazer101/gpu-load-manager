@@ -31,3 +31,26 @@ def checkpoint(path,job,step,artifact):
     receipt=dict(job=job,step=step,artifact=str(artifact.resolve()),sha256=digest,bytes=artifact.stat().st_size)
     event(path,"checkpoint",**receipt)
     return receipt
+
+def verify_checkpoint(receipt):
+    artifact=Path(receipt["artifact"])
+    if artifact.stat().st_size!=receipt["bytes"]:raise RuntimeError("Checkpoint size mismatch")
+    with artifact.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
+    if digest!=receipt["sha256"]:raise RuntimeError("Checkpoint digest mismatch")
+    return artifact
+
+def save_checkpoint(root,job,step,serializer,validator):
+    """Write a new immutable checkpoint; publish its receipt only after validation.
+    Serializer/validator are application owned; no unsafe implicit deserialization.
+    """
+    root=Path(root); dest=root/"checkpoints";dest.mkdir(exist_ok=True,mode=0o700)
+    path=dest/(str(uuid.uuid4())+".checkpoint");tmp=path.with_suffix(".tmp")
+    try:
+        serializer(tmp)
+        if not tmp.is_file() or validator(tmp) is not True:raise RuntimeError("Checkpoint validation failed")
+        with tmp.open("rb") as f:os.fsync(f.fileno())
+        os.replace(tmp,path)
+        receipt=checkpoint(root/"checkpoints.jsonl",job,step,path)
+        write(root/"latest_checkpoint.json",receipt)
+        return receipt
+    finally:tmp.unlink(missing_ok=True)

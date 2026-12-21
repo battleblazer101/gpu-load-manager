@@ -58,5 +58,5 @@ class Sampling:
                 if now-self.gap_started>=10:
                     raise RuntimeError("Sensor gap recovery timeout")
                 d["run"]=False;d["ready"]=False
-        return dict(d,temperatures=t,resource=r,raw=raw,alarms=alarms,
+        return dict(d,critical=crit,temperatures=t,resource=r,raw=raw,alarms=alarms,
                     gap=gap,sample_started=started)

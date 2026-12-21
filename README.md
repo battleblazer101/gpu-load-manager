@@ -4,9 +4,9 @@
 
 GPU Load Manager separates the management of GPU execution from the work being executed. Applications retain ownership of their algorithms, datasets, models, frameworks and results; GLM controls when bounded operations may execute, observes system state, and records progress and recovery information.
 
-It originated in a series of controlled experiments on an **AMD Radeon 680M integrated GPU (iGPU)** spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
+It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-**Version 0.1.2 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
+**Version 0.2.0 — Session 007 recovery candidate.** Developed from experiments on the AMD Radeon 680M integrated GPU (gfx1030 override). The generic finite-job recovery engine is implemented and locally tested. Actual ROCm hardware validation remains required. See [Session 007 baseline and campaign guide](docs/SESSION007_BASELINE.md).
 
 ## Reference hardware
 
@@ -56,7 +56,7 @@ gpu-load-manager example-config local-config.json
 gpu-load-manager validate local-config.json
 ```
 
-Review sensor bindings and all profile temperatures before running workloads. The example derives from the Radeon 680M research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
+Review sensor bindings and all profile temperatures before running workloads. The example derives from an AMD iGPU research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
 
 ## Use from a Python application
 
@@ -122,7 +122,7 @@ Temperature histograms use 2°C bins and report sample counts, not time-weighted
 
 - [ComfyUI](docs/integrations/COMFYUI.md): an optional MODEL node for denoiser-operation pacing in a supervised test installation.
 - Custom Python workloads: the public `Boundary` and checkpoint API are framework-neutral; integrate at the appropriate operation or batch boundary.
-- Dedicated PyTorch/TensorFlow batch and recovery adapters: not yet shipped. Applications may supply synchronization and GPU validation themselves; actual compatibility of each workload/runtime combination requires testing.
+- PyTorch and TensorFlow independent GPU arithmetic probes and fresh venv activation are shipped. Applications supply the operation boundary, finite checks, checkpoint and restore callbacks.
 
 ## Implementation status
 
@@ -133,10 +133,10 @@ Temperature histograms use 2°C bins and report sample counts, not time-weighted
 | Thermal and resource telemetry, receipts, output inventory | Implemented; local tests |
 | Independent watchdog and process-group termination | Implemented; local tests include a real dummy process |
 | ComfyUI adapter | Implemented; mocked tests only |
-| Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Validated in the separate research harness; not yet ported to the generic package |
+| Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Generic finite-job campaign and application-owned numerical recovery implemented; target validation pending |
 | Real ROCm hardware verification of the packaged integration | Pending |
 
-An emergency terminates the supervised process group and revokes its permit. Review the outcome, release status and GPU health before restarting; a fresh startup must pass recovery again. Do not assume a GPU reset or automatic restart preserves application state.
+For finite jobs, use the [campaign mode](docs/SESSION007_BASELINE.md). It performs verified reset, RB004, GPU validation and bounded retry with a persistent interlock on unsafe failure. The interactive run command remains a monitor, not an automatic prompt queue. Restart never implies that arbitrary in-flight GPU state was preserved.
 
 See [validation and promotion](docs/VALIDATION.md). The package does not guarantee thermal safety or universal algorithm/framework compatibility.
 
