@@ -56,3 +56,13 @@ performance reproduction of Session 007. It performs GPU training, not a CPU
 fallback. No arbitrary in-flight GPU job is restarted silently.
 Two additional offline tests verify dataset digest rejection and acceptance
 receipt checks (32 total); actual GPU execution remains target-side.
+
+### Journal startup amendment
+
+A target run suspended before reset because the five-second journal cursor
+lookup timed out; a subsequent manual lookup succeeded in 0.480 seconds.
+The initial cursor lookup now allows 30 seconds with one timeout-only retry
+(maximum two calls). Errors and attempts are recorded in
+`kernel_monitor_startup.jsonl`. Invalid cursors and access failures suspend
+immediately. Active sampling, watchdog, thermal limits and reset verification
+are unchanged. Four additional offline tests verify this path (36 total).
