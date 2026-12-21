@@ -8,7 +8,7 @@ It originated in a series of controlled AMD GPU experiments spanning token gener
 
 **Version 0.2.0 — Session 007 recovery candidate.** Developed from experiments on the AMD Radeon 680M integrated GPU (gfx1030 override). The generic finite-job recovery engine is implemented and locally tested. A standalone numerical-recovery workload passed on the reference GPU; end-to-end managed ComfyUI validation remains in progress. See [Session 007 baseline and campaign guide](docs/SESSION007_BASELINE.md) and the [21 December development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md).
 
-**Development update (21 December 2026):** The Session 007 recovery candidate (v0.2.0) has passed a standalone numerical-recovery target on the reference GPU. A successful native ComfyUI baseline has also been re-established after a system reboot. Managed application validation remains in progress. See the [development validation update](https://github.com/battleblazer101/gpu-load-manager/blob/session007-recovery/docs/COMFYUI_VALIDATION_2026-12-21.md) for observations and planned v0.3.0 improvements. This preview is not a production-ready ComfyUI integration.
+A successful native ComfyUI baseline has also been re-established after a system reboot. The [development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md) describes the observations and planned v0.3.0 improvements. This preview is not a production-ready ComfyUI integration.
 
 ## Reference hardware
 
