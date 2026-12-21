@@ -8,8 +8,10 @@ GPU Load Manager (GLM) is a general-purpose Python workload and data manager. Co
 
 ## Reference system
 
-- AMD Ryzen 7 7735HS / Radeon 680M integrated GPU, Linux
-- PyTorch 2.13.0+rocm7.1, HIP 7.1.52802, local gfx1030 compatibility override
+- AMD Ryzen 7 7735HS / Radeon 680M integrated GPU, Kubuntu 26.04 (Ubuntu 26.04 base)
+- Ubuntu distribution-packaged ROCm 7.1.x host stack, not a custom ROCm installation
+- PyTorch 2.13.0+rocm7.1 (with its bundled ROCm libraries), HIP 7.1.52802, local gfx1030 compatibility override
+- The separate TensorFlow ROCm 7.2.3 environment was not used for this ComfyUI campaign
 - Separate test and production ComfyUI installations; production configuration was not changed by the test campaign
 - DreamShaper 8 / GSL Starter 1.1 workflow, 512 × 512 pixels, 20 sampling steps
 
