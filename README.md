@@ -8,6 +8,8 @@ It originated in a series of controlled experiments on an **AMD Radeon 680M inte
 
 **Version 0.1.2 — package preview.** The installable control core is implemented and locally tested. The experimental Session 007 recovery runner has not yet been completely generalized; see [implementation status](#implementation-status).
 
+**Development update (21 December 2026):** The Session 007 recovery candidate (v0.2.0) has passed a standalone numerical-recovery target on the reference GPU. A successful native ComfyUI baseline has also been re-established after a system reboot. Managed application validation remains in progress. See the [development validation update](https://github.com/battleblazer101/gpu-load-manager/blob/session007-recovery/docs/COMFYUI_VALIDATION_2026-12-21.md) for observations and planned v0.3.0 improvements. This preview is not a production-ready ComfyUI integration.
+
 ## Reference hardware
 
 The AMD Radeon 680M, configured with 8 GiB of reserved VRAM on the research system, was the reference GPU for the original experimental campaign. The Linux research environments used PyTorch with ROCm 7.1 and TensorFlow with a separate ROCm 7.2.3 runtime, using the local `HSA_OVERRIDE_GFX_VERSION=10.3.0` compatibility setting.
