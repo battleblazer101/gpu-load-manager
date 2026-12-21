@@ -10,9 +10,22 @@ It originated in a series of controlled AMD GPU experiments spanning token gener
 
 A successful native ComfyUI baseline has also been re-established after a system reboot. The [development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md) describes the observations and planned v0.3.0 improvements. This preview is not a production-ready ComfyUI integration.
 
-## Reference hardware
+## Reference hardware and software
 
-The AMD Radeon 680M, configured with 8 GiB of reserved VRAM on the research system, was the reference GPU for the original experimental campaign. The Linux research environments used PyTorch with ROCm 7.1 and TensorFlow with a separate ROCm 7.2.3 runtime, using the local `HSA_OVERRIDE_GFX_VERSION=10.3.0` compatibility setting.
+The original experimental campaign used the following reference system:
+
+| Component | Configuration |
+| --- | --- |
+| Operating system | Kubuntu 26.04 (Ubuntu 26.04 base) |
+| Processor | AMD Ryzen 7 7735HS |
+| GPU | AMD Radeon 680M integrated GPU; 8 GiB reserved VRAM |
+| System ROCm | Ubuntu distribution-packaged ROCm 7.1.x, not a separately installed custom ROCm stack |
+| PyTorch / AI environment | PyTorch 2.13.0+rocm7.1, HIP 7.1.52802; PyTorch ships its own ROCm libraries |
+| TensorFlow / ML environment | TensorFlow 2.19.1 with a separate private ROCm 7.2.3 installation |
+| Python | 3.12.14 |
+| GPU compatibility setting | `HSA_OVERRIDE_GFX_VERSION=10.3.0` |
+
+The PyTorch and TensorFlow workloads were executed in separate Python environments and processes to preserve runtime isolation. The Ubuntu-packaged ROCm 7.1 host stack must not be confused with the separate ROCm 7.2.3 runtime required by the TensorFlow environment. GLM does not install or replace either runtime.
 
 The thermal policies and recovery procedures were derived from experiments on that hardware. The standalone package is intended to support other suitable GPU workloads and hardware configurations, but equivalent behavior on other devices and full application integration validation must be established separately. The reference thresholds are not universal device ratings.
 
