@@ -6,13 +6,13 @@ GPU Load Manager separates the management of GPU execution from the work being e
 
 It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-**Version 0.2.0 — Session 007 recovery candidate.** Developed from experiments on the AMD Radeon 680M integrated GPU (gfx1030 override). The generic finite-job recovery engine is implemented and locally tested. Actual ROCm hardware validation remains required. See [Session 007 baseline and campaign guide](docs/SESSION007_BASELINE.md).
+**Version 0.2.0 — Session 007 recovery candidate.** Developed from experiments on the AMD Radeon 680M integrated GPU (gfx1030 override). The generic finite-job recovery engine is implemented and locally tested. A standalone numerical-recovery workload passed on the reference GPU; end-to-end managed ComfyUI validation remains in progress. See [Session 007 baseline and campaign guide](docs/SESSION007_BASELINE.md) and the [21 December development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md).
 
 ## Reference hardware
 
 The AMD Radeon 680M, configured with 8 GiB of reserved VRAM on the research system, was the reference GPU for the original experimental campaign. The Linux research environments used PyTorch with ROCm 7.1 and TensorFlow with a separate ROCm 7.2.3 runtime, using the local `HSA_OVERRIDE_GFX_VERSION=10.3.0` compatibility setting.
 
-The thermal policies and recovery procedures were derived from experiments on that hardware. The standalone package is intended to support other suitable GPU workloads and hardware configurations, but equivalent behavior on other devices and real-hardware validation of this packaged release must be established separately. The reference thresholds are not universal device ratings.
+The thermal policies and recovery procedures were derived from experiments on that hardware. The standalone package is intended to support other suitable GPU workloads and hardware configurations, but equivalent behavior on other devices and full application integration validation must be established separately. The reference thresholds are not universal device ratings.
 
 ## Design
 
@@ -132,9 +132,9 @@ Temperature histograms use 2°C bins and report sample counts, not time-weighted
 | Research-derived controller and RB004-style recovery gate | Implemented; local tests |
 | Thermal and resource telemetry, receipts, output inventory | Implemented; local tests |
 | Independent watchdog and process-group termination | Implemented; local tests include a real dummy process |
-| ComfyUI adapter | Implemented; mocked tests only |
-| Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Generic finite-job campaign and application-owned numerical recovery implemented; target validation pending |
-| Real ROCm hardware verification of the packaged integration | Pending |
+| ComfyUI adapter | Implemented; initial reference-hardware campaign completed without a valid image; follow-up validation pending |
+| Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Generic finite-job campaign and application-owned numerical recovery implemented; standalone DEEP-B injected-fault target passed on reference hardware |
+| Real ROCm hardware verification of the packaged integration | Partial; standalone target passed, managed ComfyUI end-to-end validation pending |
 
 For finite jobs, use the [campaign mode](docs/SESSION007_BASELINE.md). It performs verified reset, RB004, GPU validation and bounded retry with a persistent interlock on unsafe failure. The interactive run command remains a monitor, not an automatic prompt queue. Restart never implies that arbitrary in-flight GPU state was preserved.
 
