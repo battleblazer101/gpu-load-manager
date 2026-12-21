@@ -158,10 +158,12 @@ nested calls, lease revocation, uncertain synchronization, registry stress,
 fake-clock RB004 reuse and invalidation, profile ceilings, progress
 deadlines, adaptive classification, and immutable prompt copying.
 Existing watchdog, kernel journal, numerical recovery and dataset integrity
-tests remain. No real GPU commands or resets were executed here. The real
-ComfyUI queue adapter, KFD owner check, nonblack output gate, synchronized GPU
-drain, runtime performance, TensorFlow and PyTorch target recovery all
-require ai-server acceptance. The legacy monitor-only run path lacks
+tests remain. No real GPU commands or resets were executed during local testing. The
+[DEEP-B target validation](DEEP_B_VALIDATION_V030RC1.md) subsequently passed
+on ai-server with the candidate code, including startup reset, numerical
+rollback and RB004 readiness reuse. ComfyUI queue and valid-output acceptance,
+KFD owner checks across applications, synchronized GPU drain under load,
+TensorFlow and broader performance and runtime acceptance remain open. The legacy monitor-only run path lacks
 verified reset/replay and must not be represented as the full campaign.
 The phase reporting is cooperative, not automatic instrumentation of every
 ComfyUI internal phase. Multi-process shared admission, multiple in-flight
