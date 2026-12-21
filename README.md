@@ -6,7 +6,7 @@ GPU Load Manager separates the management of GPU execution from the work being e
 
 It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-**Version 0.3.0rc1 — development candidate, not a production release.** Built on the Session 007 recovery baseline. The candidate introduces a shared admission registry, continuous RB004 recovery, candidate scheduling profiles, phase-aware deadlines and application output validation. See [candidate validation and migration](docs/V030_CANDIDATE.md). Real hardware and managed ComfyUI output/throughput validation of this candidate are outstanding.
+**Version 0.3.0rc1 — development candidate, not a production release.** Built on the Session 007 recovery baseline. The candidate introduces a shared admission registry, continuous RB004 recovery, candidate scheduling profiles, phase-aware deadlines and application output validation. See [candidate validation and migration](docs/V030_CANDIDATE.md). The standalone [DEEP-B numerical recovery target](docs/DEEP_B_VALIDATION_V030RC1.md) passed on reference hardware. End-to-end managed ComfyUI output/throughput and broader runtime validation remain outstanding.
 
 The [21 December development validation report](docs/COMFYUI_VALIDATION_2026-12-21.md) describes the earlier v0.2.0 reference-hardware observations, including the successful native ComfyUI baseline after reboot.
 
