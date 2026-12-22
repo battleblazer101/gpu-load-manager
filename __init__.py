@@ -1,6 +1,7 @@
 """ComfyUI custom node entrypoint: opt-in denoiser pacing."""
 import os
 from workload_manager.adapter import Boundary
+from workload_manager.progress import report_phase
 
 class GPULoadManager:
     @classmethod
@@ -17,6 +18,7 @@ class GPULoadManager:
         if not root:raise RuntimeError("Launch ComfyUI through GPU Load Manager")
         device=getattr(model,"load_device",None)
         if getattr(device,"type",None)!="cuda":raise RuntimeError("MODEL must target ROCm GPU")
+        report_phase(root,"loading")
         clone=model.clone()
         previous=clone.model_options.get("model_function_wrapper")
         if getattr(previous,"_glm_wrapper",False):raise RuntimeError("MODEL already managed")
@@ -27,6 +29,7 @@ class GPULoadManager:
                 _nonfinite(root,"forward","denoiser_output")
             return result
         def wrapped(fn,args):
+            report_phase(root,"computing")
             if previous is not None:return b.call(checked,previous,fn,args)
             return b.call(checked,fn,args["input"],args["timestep"],**args["c"])
         wrapped._glm_wrapper=True
@@ -40,6 +43,14 @@ def _nonfinite(root,stage,name):
     write(Path(root)/"numerical_failure.json",dict(kind="NONFINITE",device="cuda:0",step=1,stage=stage,invalid=[name],monotonic=time.monotonic()))
     raise RuntimeError("Nonfinite "+name)
 
+def _invalid_image(root,reason):
+    if root:
+        from pathlib import Path
+        from workload_manager.state import write
+        write(Path(root)/"invalid_output.json",dict(valid=False,reason=reason))
+    raise RuntimeError(reason)
+
+
 class GLMValidateImage:
     @classmethod
     def INPUT_TYPES(cls):return {"required":{"image":("IMAGE",)}}
@@ -48,9 +59,23 @@ class GLMValidateImage:
     CATEGORY="gpu/load manager"
     def validate(self,image):
         import torch
+        root=os.environ.get("GPU_LOAD_MANAGER_RUN")
+        if root:report_phase(root,"output_validation")
         if not bool(torch.isfinite(image).all().item()):
             # CPU VAE failures are not proof of GPU numerical failure.
-            raise RuntimeError("Nonfinite decoded image; output rejected")
+            _invalid_image(root,"Nonfinite decoded image; output rejected")
+        # A completely black or uniform generated image is not accepted by
+        # this opt-in reference validation node. Not a semantic quality test.
+        if image.ndim!=4 or image.shape[0]<1 or image.numel()==0:
+            _invalid_image(root,"Invalid image tensor shape")
+        for frame in image:
+            if float(frame.max().item()-frame.min().item())<=1/255:
+                _invalid_image(root,"Degenerate image output; rejected")
+        if root:
+            from pathlib import Path
+            from workload_manager.state import write
+            write(Path(root)/"valid_output.json",dict(valid=True,images=int(image.shape[0]),validation="finite_nonuniform"))
+
         return (image,)
 
 NODE_CLASS_MAPPINGS={"GPULoadManager":GPULoadManager,"GLMValidateImage":GLMValidateImage}

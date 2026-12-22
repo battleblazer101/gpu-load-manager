@@ -1,0 +1,49 @@
+{
+  "limits": {
+    "cpu": [
+      45,
+      60,
+      70,
+      78
+    ],
+    "gpu": [
+      42,
+      60,
+      70,
+      77
+    ],
+    "ram": [
+      47,
+      48,
+      51,
+      55
+    ],
+    "nvme": [
+      45,
+      55,
+      60,
+      67
+    ]
+  },
+  "sample_s": 0.5,
+  "lease_s": 1.5,
+  "window_s": 60,
+  "minimum_pause_s": 6,
+  "stall_s": 120,
+  "recovery_timeout_s": 90,
+  "ignored_alarm": "high_only",
+  "level": "normal",
+  "mode": "adaptive",
+  "recovery_mode": "adaptive",
+  "kernel_monitor": true,
+  "phase_budgets": {
+    "computing": 120
+  },
+  "recovery_samples": 3,
+  "idle_busy_percent": 5,
+  "recovery_memory_stability_bytes": 4194304,
+  "recovery_resource_delta_bytes": 134217728,
+  "recovery_rise_tolerance_c_per_s": 0,
+  "ewma_tau_s": 60,
+  "adaptive_pause_s": 2
+}

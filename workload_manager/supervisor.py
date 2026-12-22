@@ -4,6 +4,7 @@ from pathlib import Path
 from .sampling import Sampling
 from .state import write,read,event
 from .data import inventory,record_outputs
+from .registry import admission_lock
 
 def group_alive(pgid):
     try:os.killpg(pgid,0);return True
@@ -27,11 +28,12 @@ def stop_group(pgid,grace=3):
     raise RuntimeError("Process group did not release")
 
 def lease(root,run,seconds,sample_started=None):
-    now=time.monotonic()
-    expires=min(now+seconds,sample_started+seconds) if sample_started is not None else now+seconds
-    run=bool(run and expires>now and not (root/"watchdog_stop.json").exists())
-    write(root/"lease.json",dict(run=run,issued=now,expires=max(now,expires)))
-    write(root/"heartbeat.json",dict(monotonic=now))
+    with admission_lock(root):
+        now=time.monotonic()
+        expires=min(now+seconds,sample_started+seconds) if sample_started is not None else now+seconds
+        run=bool(run and expires>now and not (root/"watchdog_stop.json").exists() and not (root/"abort.json").exists())
+        write(root/"lease.json",dict(run=run,issued=now,expires=max(now,expires)))
+        write(root/"heartbeat.json",dict(monotonic=now))
 
 def guardian(root,pgid,fd):
     """Pipe ownership plus a bounded heartbeat; no GPU/runtime import."""
@@ -44,9 +46,11 @@ def guardian(root,pgid,fd):
         h=read(root/"heartbeat.json")
         if not h or time.monotonic()-h["monotonic"]>3:break
     write(root/"watchdog_stop.json",dict(monotonic=time.monotonic()))
-    lease(root,False,0)
-    event(root/"events.jsonl","watchdog_stop")
-    stop_group(pgid)
+    try:
+        lease(root,False,0)
+        event(root/"events.jsonl","watchdog_stop")
+    finally:
+        stop_group(pgid)
     return 0
 
 def run(config,sensors,command,cwd,base,output_dir=None):
@@ -63,14 +67,17 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
     root.mkdir(mode=0o700)
     print("Run directory:",root,flush=True)
     write(root/"policy.json",c)
+    from .provenance import record
+    record(root,c,sensors)
     ledger=root/"events.jsonl"; sampler=Sampling(c,sensors); child=None; guard=None; writer=None
-    status="FAILED";reason=None
+    status="FAILED";reason=None;monitor=None
     before=inventory(output_dir) if output_dir is not None else None
     previous_handlers={}
     def interrupted(sig,frame):raise KeyboardInterrupt(f"signal {sig}")
     for sig in (signal.SIGTERM,signal.SIGINT):
         previous_handlers[sig]=signal.signal(sig,interrupted)
     def sample():
+        if monitor is not None and monitor.poll():raise RuntimeError("GPU_KERNEL_FAULT")
         d=sampler.sample()
         if d["gap"]:
             lease(root,False,0)
@@ -80,8 +87,14 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
             telemetry={k:v for k,v in d.items() if k in ("temperatures","resource","raw","alarms")}
             decision={k:v for k,v in d.items() if k not in telemetry}
             event(root/"telemetry.jsonl","sample",**telemetry,decision=decision)
+        write(root/"status.json",dict(schema=3,monotonic=time.monotonic(),decision=d))
         return d
+    from .progress import Progress
+    progress=None
     try:
+        if c.get("kernel_monitor",False):
+            from .kernel import KernelMonitor
+            monitor=KernelMonitor(root)
         end=time.monotonic()+c["recovery_timeout_s"]
         event(ledger,"recovery_start")
         print("RB004_RECOVERY_START",flush=True)
@@ -93,7 +106,11 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
             if time.monotonic()>=next_report:
                 print("RB004_WAIT",d.get("temperatures",{}),"CPU EWMA",d.get("ewma",{}).get("cpu"),flush=True)
                 next_report=time.monotonic()+30
-            if time.monotonic()>=end:raise RuntimeError("Startup recovery timeout")
+            if time.monotonic()>=end:
+                t=d.get("temperatures",{})
+                thermal=not t or any(t[k]>c["limits"][k][0] for k in c["limits"])
+                event(ledger,"recovery_timeout",reason="thermal" if thermal else "readiness_or_resource",automatic_reset=False)
+                raise RuntimeError("THERMAL_RECOVERY_TIMEOUT" if thermal else "READINESS_RECOVERY_TIMEOUT")
             time.sleep(c["sample_s"])
         event(ledger,"recovery_ready")
         print("RB004_READY",flush=True)
@@ -106,6 +123,7 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
             guard=subprocess.Popen([sys.executable,"-m","workload_manager","_guardian",str(root),str(child.pid),str(r)],pass_fds=(r,),start_new_session=True)
         finally:os.close(r)
         event(ledger,"application_start",pid=child.pid)
+        progress=Progress(c,time.monotonic(),86400)
         while child.poll() is None:
             d=sample()
             if guard.poll() is not None or (root/"watchdog_stop.json").exists():raise RuntimeError("Independent watchdog stopped application")
@@ -119,9 +137,16 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
                     if d["hard"]:break
                     time.sleep(c["sample_s"])
                 raise RuntimeError("CONTROLLED_EMERGENCY")
+            if (root/"numerical_failure.json").exists() or (root/"invalid_output.json").exists():raise RuntimeError("APPLICATION_INTEGRITY_FAILURE")
             op=read(root/"operation.json")
-            if op and op.get("state")=="running" and time.monotonic()-op["monotonic"]>=c["stall_s"]:
-                raise RuntimeError("COMPUTE_STALL")
+            if op is None and (root/"operation.json").exists():raise RuntimeError("Corrupt operation registry")
+            if op:
+                sampler.controller.observe_work(op.get("recent_durations",[]))
+                # Idle interactive servers may await requests indefinitely;
+                # active operations still have bounded compute time.
+                if op.get("active") or op.get("state") in ("running","uncertain"):
+                    reason=progress.check(time.monotonic(),op,read(root/"phase.json"),d["run"])
+                    if reason:raise RuntimeError(reason)
             lease(root,d["run"],c["lease_s"],d["sample_started"])
             time.sleep(c["sample_s"])
         status="COMPLETED" if child.returncode==0 else "APPLICATION_ERROR"
@@ -130,7 +155,10 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
         reason=str(e);status="SUSPENDED"
         print("Suspended:",reason,flush=True)
     finally:
-        lease(root,False,0)
+        try:lease(root,False,0)
+        except Exception:
+            write(root/"watchdog_stop.json",dict(reason="lease cleanup failure"))
+            status="SUSPENDED"
         released=True
         if child is not None:
             try:stop_group(child.pid);child.wait(timeout=10)
@@ -143,6 +171,7 @@ def _run(c,sensors,command,cwd,base,output_dir=None):
         if guard is not None:
             try:guard.wait(timeout=15)
             except subprocess.TimeoutExpired:status="SUSPENDED";reason=f"{reason}; watchdog still running"
+        if monitor is not None:monitor.close()
         if before is not None:
             try:record_outputs(root/"outputs.json",before,inventory(output_dir))
             except OSError as e:event(ledger,"output_inventory_error",error=str(e))

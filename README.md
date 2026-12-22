@@ -6,9 +6,9 @@ GPU Load Manager separates the management of GPU execution from the work being e
 
 It originated in a series of controlled AMD GPU experiments spanning token generation, regression, nearest-neighbour methods, tree-based algorithms and neural-network training. Those experiments informed the control policy, thermal memory, recovery gates and safety mechanisms. No particular dataset or algorithm is required by the package. ComfyUI is an optional integration rather than the project's primary purpose.
 
-**Version 0.2.0 — Session 007 recovery candidate.** Developed from experiments on the AMD Radeon 680M integrated GPU (gfx1030 override). The generic finite-job recovery engine is implemented and locally tested. A standalone numerical-recovery workload passed on the reference GPU; end-to-end managed ComfyUI validation remains in progress. See [Session 007 baseline and campaign guide](docs/SESSION007_BASELINE.md) and the [21 December development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md).
+**Version 0.3.0rc4 — development candidate, not a production release.** Built on the Session 007 recovery baseline. The candidate introduces a shared admission registry, continuous RB004 recovery, configurable adaptive recovery, candidate scheduling profiles, phase-aware deadlines and application output validation. See [candidate validation and migration](docs/V030_CANDIDATE.md). Real hardware and managed ComfyUI output/throughput validation of this candidate are outstanding.
 
-A successful native ComfyUI baseline has also been re-established after a system reboot. The [development validation update](docs/COMFYUI_VALIDATION_2026-12-21.md) describes the observations and planned v0.3.0 improvements. This preview is not a production-ready ComfyUI integration.
+The [21 December development validation report](docs/COMFYUI_VALIDATION_2026-12-21.md) describes the earlier v0.2.0 reference-hardware observations, including the successful native ComfyUI baseline after reboot.
 
 ## Reference hardware and software
 
@@ -26,6 +26,8 @@ The original experimental campaign used the following reference system:
 | GPU compatibility setting | `HSA_OVERRIDE_GFX_VERSION=10.3.0` |
 
 The PyTorch and TensorFlow workloads were executed in separate Python environments and processes to preserve runtime isolation. The Ubuntu-packaged ROCm 7.1 host stack must not be confused with the separate ROCm 7.2.3 runtime required by the TensorFlow environment. GLM does not install or replace either runtime.
+
+Subsequent native gfx1035 experiments used PyTorch 2.13.0+rocm10.4.0a20261221 (reported HIP 7.19.26504) without the architecture override. Standalone image generation and numerical probe results motivated the new adaptive reference profile; managed rc4 acceptance is still outstanding. The nightly environment is separate from the historical reference configuration above.
 
 The thermal policies and recovery procedures were derived from experiments on that hardware. The standalone package is intended to support other suitable GPU workloads and hardware configurations, but equivalent behavior on other devices and full application integration validation must be established separately. The reference thresholds are not universal device ratings.
 
@@ -71,7 +73,7 @@ gpu-load-manager example-config local-config.json
 gpu-load-manager validate local-config.json
 ```
 
-Review sensor bindings and all profile temperatures before running workloads. The example derives from an AMD iGPU research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
+Review sensor bindings and all profile temperatures before running workloads. The [Radeon 680M native reference profile](configurations/amd-radeon-680m-native.json) opts into adaptive recovery with a 90-second deadline. See [configurable recovery](docs/V030_CANDIDATE.md#configurable-adaptive-recovery-rc4) for defaults, allowed ranges and safety boundaries. Existing configurations default to fixed recovery. The example derives from an AMD iGPU research profile, not universal hardware recommendations. Workloads must have exclusive compute use of the chosen GPU for meaningful monitoring. No privileged installation or device reset is required for these commands.
 
 ## Use from a Python application
 
@@ -98,7 +100,7 @@ for item in batches:
     # Application owns result validation, persistence and checkpoint decisions.
 ```
 
-There is no requirement to use DS001, a particular tensor shape, training algorithm, or learning framework. For ROCm PyTorch, a callback can use `torch.cuda.synchronize(device)` after confirming the workload's device. Other frameworks must provide their own verified GPU-completion boundary. GLM cannot infer GPU placement or stop a CPU fallback inside arbitrary user code, so application GPU assertions are still required. The current protocol supports one serial operation stream per supervised process group.
+There is no requirement to use DS001, a particular tensor shape, training algorithm, or learning framework. For ROCm PyTorch, a callback can use `torch.cuda.synchronize(device)` after confirming the workload's device. Other frameworks must provide their own verified GPU-completion boundary. GLM cannot infer GPU placement or stop a CPU fallback inside arbitrary user code, so application GPU assertions are still required. The current protocol supports one admitted GPU operation at a time per supervised execution domain, shared across Boundary objects and threads. Additional processes and nested operations are rejected; concurrent GPU kernel admission is not validated.
 
 Launch that application with the manager, using absolute paths to the interpreter and script:
 
@@ -147,11 +149,11 @@ Temperature histograms use 2°C bins and report sample counts, not time-weighted
 | Research-derived controller and RB004-style recovery gate | Implemented; local tests |
 | Thermal and resource telemetry, receipts, output inventory | Implemented; local tests |
 | Independent watchdog and process-group termination | Implemented; local tests include a real dummy process |
-| ComfyUI adapter | Implemented; initial reference-hardware campaign completed without a valid image; follow-up validation pending |
+| ComfyUI adapter | Implemented; initial reference-hardware campaign completed without a valid image; v0.3.0rc4 end-to-end validation pending |
 | Verified reset-before-start and fault recovery, automatic bounded retries and numerical checkpoint rollback | Generic finite-job campaign and application-owned numerical recovery implemented; standalone DEEP-B injected-fault target passed on reference hardware |
 | Real ROCm hardware verification of the packaged integration | Partial; standalone target passed, managed ComfyUI end-to-end validation pending |
 
-For finite jobs, use the [campaign mode](docs/SESSION007_BASELINE.md). It performs verified reset, RB004, GPU validation and bounded retry with a persistent interlock on unsafe failure. The interactive run command remains a monitor, not an automatic prompt queue. Restart never implies that arbitrary in-flight GPU state was preserved.
+For finite jobs, use the [campaign mode](docs/SESSION007_BASELINE.md). For an explicitly authorized test server, use the new interactive mode (see the [candidate guide](docs/V030_CANDIDATE.md)). It performs verified reset, RB004, GPU validation and bounded retry with a persistent interlock on unsafe failure. The legacy run command remains a monitor without automatic reset; interactive mode verifies startup reset and recovery. The monitor-only run path does not automatically reset at a recovery timeout; it suspends for review. No arbitrary prompt queue replay is promised. Restart never implies that arbitrary in-flight GPU state was preserved.
 
 See [validation and promotion](docs/VALIDATION.md). The package does not guarantee thermal safety or universal algorithm/framework compatibility.
 
